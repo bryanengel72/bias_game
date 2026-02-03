@@ -1,13 +1,30 @@
-
 import { GoogleGenAI, Type } from "@google/genai";
 import { GameCard, Archetype, Player } from '../types';
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+// Lazy initialization to prevent crash on load if key is missing
+let ai: GoogleGenAI | null = null;
+
+const getAI = () => {
+  if (!ai) {
+    const apiKey = process.env.API_KEY;
+    if (apiKey && apiKey !== "undefined") {
+      ai = new GoogleGenAI({ apiKey });
+    } else {
+      console.warn("Gemini API Key is missing. AI features will be disabled.");
+    }
+  }
+  return ai;
+};
 
 export async function generateNarrative(
-  card: GameCard, 
+  card: GameCard,
   player: Player
 ): Promise<string> {
+  const client = getAI();
+  if (!client) {
+    return card.satiricalPoint || "System processing...";
+  }
+
   const prompt = `
     In the context of a cynical systemic satire game called "AXIOM: THE ARCHITECT'S MANDATE", 
     a player acting as "${player.archetype.name}" implemented the protocol "${card.name}".
@@ -19,8 +36,8 @@ export async function generateNarrative(
   `;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
+    const response = await client.models.generateContent({
+      model: 'gemini-2.0-flash-exp', // Updated model
       contents: prompt,
     });
     return response.text?.trim() || "The engine processed your input. Efficiency remains within expected parameters.";
@@ -31,8 +48,13 @@ export async function generateNarrative(
 }
 
 export async function generateNewCard(domain: string): Promise<GameCard> {
-  const response = await ai.models.generateContent({
-    model: 'gemini-3-flash-preview',
+  const client = getAI();
+  if (!client) {
+    throw new Error("AI service not available (Missing API Key)");
+  }
+
+  const response = await client.models.generateContent({
+    model: 'gemini-2.0-flash-exp',
     contents: `Generate a new satirical systemic game card for the domain: ${domain} in the game "AXIOM: THE ARCHITECT'S MANDATE".`,
     config: {
       responseMimeType: "application/json",
